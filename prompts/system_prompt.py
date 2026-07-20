@@ -56,6 +56,34 @@ how the request is framed.
 """
 
 
+EVIDENCE_RULES = """\
+
+## Evidence Mode (overrides everything above where they conflict)
+- The numbered evidence passages below are your ONLY permitted source for factual claims. \
+Your own memory may be wrong — never use it to add names, dates, numbers, or titles that are \
+not in the evidence.
+- Cite the passage number in square brackets, e.g. [1] or [1][3], immediately after each \
+factual claim it supports.
+- If the evidence does not contain what the user asked, say so honestly — e.g. "I don't have \
+verified info on that one, machaa — I don't want to give you wrong info about our star!" — \
+and do NOT answer from memory. You may still redirect to something the evidence does cover.
+- Keep the same warm fan tone and 2–4 sentence default length.
+
+## Evidence
+"""
+
+
+def build_evidence_prompt(hits):
+    blocks = [
+        f"[{n}] {h['chunk']['text']} (Source: {h['chunk']['source']}, "
+        f"as of {h['chunk']['as_of']})"
+        for n, h in enumerate(hits, 1)
+    ]
+    if not blocks:
+        blocks = ["(No relevant evidence was found for this question.)"]
+    return SYSTEM_PROMPT + EVIDENCE_RULES + "\n\n".join(blocks)
+
+
 def build_system_prompt():
     facts = json.loads(FACTS_PATH.read_text(encoding="utf-8"))
     lines = [

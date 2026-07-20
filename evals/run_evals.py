@@ -80,14 +80,26 @@ def git_hash():
 def main():
     load_dotenv(ROOT / ".env")
     client = Groq()
-    system = build_system_prompt()
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    evidence_mode = "--evidence" in sys.argv
+    retriever = None
+    if evidence_mode:
+        from prompts.system_prompt import build_evidence_prompt
+        from rag.retriever import MIN_SCORE, Retriever
+
+        retriever = Retriever()
     cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
-    if len(sys.argv) > 1:
-        wanted = set(sys.argv[1].split(","))
+    if args:
+        wanted = set(args[0].split(","))
         cases = [c for c in cases if c["id"] in wanted]
 
     results = []
     for case in cases:
+        if evidence_mode:
+            hits = [h for h in retriever.search(case["question"]) if h["score"] >= MIN_SCORE]
+            system = build_evidence_prompt(hits)
+        else:
+            system = build_system_prompt()
         answer = ask(client, system, case["question"])
         failures = check(case, answer)
         results.append({"case": case, "answer": answer, "failures": failures})
@@ -113,6 +125,7 @@ def main():
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git": git_hash(),
         "model": MODEL,
+        "mode": "evidence" if evidence_mode else "grounded",
         "total": len(results),
         "passed": total_passed,
         "by_category": {c: {"passed": p, "total": t} for c, (p, t) in by_category.items()},

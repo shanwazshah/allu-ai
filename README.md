@@ -2,6 +2,12 @@
 
 A fan-made chatbot that knows everything about Allu Arjun — movies, awards, dance, and mass moments.
 
+**Evidence Mode** (on by default): answers come only from a curated, source-attributed corpus
+([data/corpus.json](data/corpus.json)) retrieved via FAISS + MiniLM embeddings, with inline
+citations and honest abstention when the evidence doesn't cover a question. Toggle it off in the
+sidebar for plain grounded-prompt mode. Run the eval suite with
+`python evals/run_evals.py` (add `--evidence` to score Evidence Mode).
+
 ![Screenshot](screenshot.png)
 
 ## Setup
