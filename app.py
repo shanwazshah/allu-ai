@@ -83,6 +83,8 @@ def stream_provider(kind, key, system, messages, history):
         return
     if kind == "groq":
         client, model = Groq(api_key=key), MODEL
+    elif kind == "groq-8b":
+        client, model = Groq(api_key=key), AUX_MODEL
     else:
         client, model = OpenAI(api_key=key, base_url=CEREBRAS_BASE_URL), CEREBRAS_MODEL
     for chunk in client.chat.completions.create(model=model, messages=messages, stream=True):
@@ -165,6 +167,7 @@ if CEREBRAS_API_KEY:
     PROVIDERS.append(("Cerebras", "cerebras", CEREBRAS_API_KEY))
 if GEMINI_API_KEY:
     PROVIDERS.append(("Gemini", "gemini", GEMINI_API_KEY))
+PROVIDERS.extend(("Groq 8B", "groq-8b", k) for k in load_api_keys())
 
 if not PROVIDERS:
     st.error(
