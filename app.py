@@ -15,7 +15,7 @@ load_dotenv()
 
 MODEL = "llama-3.3-70b-versatile"
 GEMINI_MODEL = "gemini-flash-latest"
-CEREBRAS_MODEL = "llama-3.3-70b"
+CEREBRAS_MODEL = "gpt-oss-120b"
 CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CEREBRAS_API_KEY = os.getenv("CEREBRAS_API_KEY", "").strip()

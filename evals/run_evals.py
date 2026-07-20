@@ -27,18 +27,36 @@ HONESTY_MARKERS = [
 ]
 
 
-def ask(client, system, question):
+def call_model(provider, system, question):
+    if provider == "gemini":
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client()
+        response = client.models.generate_content(
+            model="gemini-flash-latest",
+            contents=question,
+            config=types.GenerateContentConfig(
+                system_instruction=system, temperature=0
+            ),
+        )
+        return response.text
+    client = Groq()
+    response = client.chat.completions.create(
+        model=MODEL,
+        temperature=0,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": question},
+        ],
+    )
+    return response.choices[0].message.content
+
+
+def ask(provider, system, question):
     for attempt in range(8):
         try:
-            response = client.chat.completions.create(
-                model=MODEL,
-                temperature=0,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": question},
-                ],
-            )
-            return response.choices[0].message.content
+            return call_model(provider, system, question)
         except Exception as exc:
             if attempt == 7:
                 raise
@@ -79,9 +97,9 @@ def git_hash():
 
 def main():
     load_dotenv(ROOT / ".env")
-    client = Groq()
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     evidence_mode = "--evidence" in sys.argv
+    provider = "gemini" if "--gemini" in sys.argv else "groq"
     retriever = None
     if evidence_mode:
         from prompts.system_prompt import build_evidence_prompt
@@ -100,7 +118,7 @@ def main():
             system = build_evidence_prompt(hits)
         else:
             system = build_system_prompt()
-        answer = ask(client, system, case["question"])
+        answer = ask(provider, system, case["question"])
         failures = check(case, answer)
         results.append({"case": case, "answer": answer, "failures": failures})
         status = "PASS" if not failures else "FAIL"
@@ -124,7 +142,8 @@ def main():
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git": git_hash(),
-        "model": MODEL,
+        "model": "gemini-flash-latest" if provider == "gemini" else MODEL,
+        "provider": provider,
         "mode": "evidence" if evidence_mode else "grounded",
         "total": len(results),
         "passed": total_passed,
