@@ -1,29 +1,70 @@
+import hashlib
 import json
+import re
 from pathlib import Path
 
 import faiss
+import numpy as np
+from rank_bm25 import BM25Okapi
 from sentence_transformers import SentenceTransformer
 
-CORPUS_PATH = Path(__file__).resolve().parent.parent / "data" / "corpus.json"
+ROOT = Path(__file__).resolve().parent.parent
+CORPUS_PATH = ROOT / "data" / "corpus.json"
+CACHE_DIR = ROOT / "data" / ".cache"
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-MIN_SCORE = 0.20
+MIN_DENSE_SCORE = 0.20
+CANDIDATES = 10
+RRF_K = 60
+
+
+def _tokenize(text):
+    return re.findall(r"\w+", text.lower())
 
 
 class Retriever:
     def __init__(self):
-        self.chunks = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
+        raw = CORPUS_PATH.read_text(encoding="utf-8")
+        self.chunks = json.loads(raw)
+        texts = [c["text"] for c in self.chunks]
         self.model = SentenceTransformer(EMBED_MODEL)
-        embeddings = self.model.encode(
-            [c["text"] for c in self.chunks], normalize_embeddings=True
-        )
-        self.index = faiss.IndexFlatIP(embeddings.shape[1])
-        self.index.add(embeddings)
+        self.embeddings = self._load_embeddings(raw, texts)
+        self.index = faiss.IndexFlatIP(self.embeddings.shape[1])
+        self.index.add(self.embeddings)
+        self.bm25 = BM25Okapi([_tokenize(t) for t in texts])
 
-    def search(self, query, k=4):
+    def _load_embeddings(self, raw, texts):
+        CACHE_DIR.mkdir(exist_ok=True)
+        key = hashlib.sha256((EMBED_MODEL + raw).encode("utf-8")).hexdigest()[:16]
+        cache = CACHE_DIR / f"embeddings-{key}.npy"
+        if cache.exists():
+            return np.load(cache)
+        embeddings = self.model.encode(texts, normalize_embeddings=True)
+        np.save(cache, embeddings)
+        return embeddings
+
+    def search(self, query, k=4, hybrid=True):
         query_vec = self.model.encode([query], normalize_embeddings=True)
-        scores, ids = self.index.search(query_vec, k)
+        n = min(CANDIDATES, len(self.chunks))
+        dense_scores, dense_ids = self.index.search(query_vec, n)
+        dense_scores, dense_ids = dense_scores[0], dense_ids[0]
+        if dense_scores[0] < MIN_DENSE_SCORE:
+            return []
+
+        fused = {}
+        for rank, i in enumerate(dense_ids):
+            fused[int(i)] = fused.get(int(i), 0.0) + 1.0 / (RRF_K + rank + 1)
+        if hybrid:
+            bm25_scores = self.bm25.get_scores(_tokenize(query))
+            for rank, i in enumerate(np.argsort(bm25_scores)[::-1][:n]):
+                if bm25_scores[i] > 0:
+                    fused[int(i)] = fused.get(int(i), 0.0) + 1.0 / (RRF_K + rank + 1)
+
+        top = sorted(fused, key=fused.get, reverse=True)[:k]
         return [
-            {"chunk": self.chunks[i], "score": float(s)}
-            for s, i in zip(scores[0], ids[0])
-            if i != -1
+            {
+                "chunk": self.chunks[i],
+                "score": float(self.embeddings[i] @ query_vec[0]),
+                "rrf": fused[i],
+            }
+            for i in top
         ]

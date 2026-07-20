@@ -103,7 +103,7 @@ def main():
     retriever = None
     if evidence_mode:
         from prompts.system_prompt import build_evidence_prompt
-        from rag.retriever import MIN_SCORE, Retriever
+        from rag.retriever import Retriever
 
         retriever = Retriever()
     cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
@@ -114,7 +114,7 @@ def main():
     results = []
     for case in cases:
         if evidence_mode:
-            hits = [h for h in retriever.search(case["question"]) if h["score"] >= MIN_SCORE]
+            hits = retriever.search(case["question"])
             system = build_evidence_prompt(hits)
         else:
             system = build_system_prompt()

@@ -9,7 +9,7 @@ from groq import Groq
 from openai import OpenAI
 
 from prompts.system_prompt import build_evidence_prompt, build_system_prompt
-from rag.retriever import MIN_SCORE, Retriever
+from rag.retriever import Retriever
 
 load_dotenv()
 
@@ -139,9 +139,7 @@ if prompt:
             hits = []
             if evidence_mode:
                 with st.spinner("Checking the evidence..."):
-                    hits = [
-                        h for h in get_retriever().search(prompt) if h["score"] >= MIN_SCORE
-                    ]
+                    hits = get_retriever().search(prompt)
                 system = build_evidence_prompt(hits)
             else:
                 system = build_system_prompt()
