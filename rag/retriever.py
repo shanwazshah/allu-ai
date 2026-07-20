@@ -19,7 +19,7 @@ class Retriever:
         self.index = faiss.IndexFlatIP(embeddings.shape[1])
         self.index.add(embeddings)
 
-    def search(self, query, k=3):
+    def search(self, query, k=4):
         query_vec = self.model.encode([query], normalize_embeddings=True)
         scores, ids = self.index.search(query_vec, k)
         return [
