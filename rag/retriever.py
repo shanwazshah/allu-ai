@@ -13,7 +13,8 @@ CORPUS_PATH = ROOT / "data" / "corpus.json"
 CACHE_DIR = ROOT / "data" / ".cache"
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
-MIN_DENSE_SCORE = 0.20
+MIN_DENSE_SCORE = 0.35
+MIN_CE_SCORE = 0.0
 CANDIDATES = 10
 RRF_K = 60
 
@@ -66,7 +67,10 @@ class Retriever:
             ce_scores = self.reranker.predict(
                 [(query, self.chunks[i]["text"]) for i in candidates]
             )
-            order = sorted(zip(candidates, ce_scores), key=lambda p: -p[1])[:k]
+            order = sorted(
+                ((i, ce) for i, ce in zip(candidates, ce_scores) if ce >= MIN_CE_SCORE),
+                key=lambda p: -p[1],
+            )[:k]
         else:
             order = [(i, None) for i in candidates[:k]]
         return [
