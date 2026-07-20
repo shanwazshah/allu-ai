@@ -2,6 +2,8 @@ import os
 
 import streamlit as st
 from dotenv import load_dotenv
+from google import genai
+from google.genai import types as genai_types
 from groq import AuthenticationError, Groq, RateLimitError
 
 from prompts.system_prompt import build_evidence_prompt, build_system_prompt
@@ -10,6 +12,8 @@ from rag.retriever import MIN_SCORE, Retriever
 load_dotenv()
 
 MODEL = "llama-3.3-70b-versatile"
+GEMINI_MODEL = "gemini-flash-latest"
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
 build_system_prompt = st.cache_data(build_system_prompt)
 get_retriever = st.cache_resource(Retriever)
@@ -43,15 +47,23 @@ with st.sidebar:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-api_key = os.getenv("GROQ_API_KEY")
-if not api_key:
+def load_api_keys():
+    keys = [k.strip() for k in os.getenv("GROQ_API_KEYS", "").split(",") if k.strip()]
+    single = os.getenv("GROQ_API_KEY", "").strip()
+    if single and single not in keys:
+        keys.append(single)
+    return keys
+
+API_KEYS = load_api_keys()
+if not API_KEYS:
     st.error(
         "GROQ_API_KEY is missing, machaa! Copy `.env.example` to `.env`, "
         "add your Groq API key, and restart the app."
     )
     st.stop()
 
-client = Groq(api_key=api_key)
+if "key_index" not in st.session_state:
+    st.session_state.key_index = 0
 
 prompt = None
 for col, (label, question) in zip(st.columns(3) + st.columns(3), SUGGESTIONS):
@@ -98,31 +110,65 @@ if prompt:
                 {"role": m["role"], "content": m["content"]}
                 for m in st.session_state.messages
             ]
-            stream = client.chat.completions.create(
-                model=MODEL,
-                messages=[{"role": "system", "content": system}] + history,
-                stream=True,
-            )
-            reply = st.write_stream(
-                chunk.choices[0].delta.content or "" for chunk in stream
-            )
+            messages = [{"role": "system", "content": system}] + history
+
+            reply = None
+            last_key_error = None
+            for offset in range(len(API_KEYS)):
+                idx = (st.session_state.key_index + offset) % len(API_KEYS)
+                client = Groq(api_key=API_KEYS[idx])
+                try:
+                    stream = client.chat.completions.create(
+                        model=MODEL, messages=messages, stream=True
+                    )
+                    reply = st.write_stream(
+                        chunk.choices[0].delta.content or "" for chunk in stream
+                    )
+                    st.session_state.key_index = idx
+                    break
+                except (RateLimitError, AuthenticationError) as e:
+                    last_key_error = e
+                    continue
+
+            if reply is None and GEMINI_API_KEY:
+                st.info("Groq is tapped out — falling back to Gemini...")
+                gemini_contents = [
+                    genai_types.Content(
+                        role="model" if m["role"] == "assistant" else "user",
+                        parts=[genai_types.Part(text=m["content"])],
+                    )
+                    for m in history
+                ]
+                gem_stream = genai.Client(
+                    api_key=GEMINI_API_KEY
+                ).models.generate_content_stream(
+                    model=GEMINI_MODEL,
+                    contents=gemini_contents,
+                    config=genai_types.GenerateContentConfig(system_instruction=system),
+                )
+                reply = st.write_stream(chunk.text or "" for chunk in gem_stream)
+
+            if reply is None:
+                raise last_key_error
         except RateLimitError:
             st.session_state.messages.pop()
             st.warning(
-                "Groq's free-tier quota is tapped out right now, machaa — your "
-                "API key is fine! Wait a few minutes and ask again."
+                "Every configured Groq key (and Gemini, if set up) is "
+                "tapped out right now, machaa — they're all fine, just "
+                "tapped out! Wait a few minutes and ask again."
             )
         except AuthenticationError:
             st.session_state.messages.pop()
             st.error(
-                "Groq rejected the API key. Check the GROQ_API_KEY value in "
-                "your .env file and restart the app."
+                "Groq rejected every configured API key. Check the "
+                "GROQ_API_KEY / GROQ_API_KEYS value in your .env file and "
+                "restart the app."
             )
         except Exception:
             st.session_state.messages.pop()
             st.error(
-                "Couldn't reach the Groq API, machaa. Check your internet "
-                "connection and try again!"
+                "Couldn't reach the AI provider, machaa. Check your "
+                "internet connection and try again!"
             )
         else:
             if hits:
