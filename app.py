@@ -14,6 +14,7 @@ from rag.retriever import Retriever
 load_dotenv()
 
 MODEL = "llama-3.3-70b-versatile"
+AUX_MODEL = "llama-3.1-8b-instant"
 GEMINI_MODEL = "gemini-flash-latest"
 CEREBRAS_MODEL = "gpt-oss-120b"
 CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1"
@@ -88,6 +89,77 @@ def stream_provider(kind, key, system, messages, history):
         yield chunk.choices[0].delta.content or ""
 
 
+def aux_complete(prompt_text, max_tokens=200):
+    for label, kind, key in PROVIDERS:
+        if kind != "groq":
+            continue
+        try:
+            response = Groq(api_key=key).chat.completions.create(
+                model=AUX_MODEL,
+                temperature=0,
+                max_tokens=max_tokens,
+                messages=[{"role": "user", "content": prompt_text}],
+            )
+            return response.choices[0].message.content.strip()
+        except Exception:
+            traceback.print_exc()
+    return None
+
+
+def rewrite_query(prior_messages, question):
+    if not prior_messages:
+        return question
+    convo = "\n".join(
+        f"{m['role']}: {m['content'][:300]}" for m in prior_messages[-6:]
+    )
+    rewritten = aux_complete(
+        "Conversation so far:\n"
+        f"{convo}\n\n"
+        f"Latest question: {question}\n\n"
+        "Rewrite the latest question as ONE standalone search query about the "
+        "actor Allu Arjun, resolving pronouns and references from the "
+        "conversation. Reply with only the query, nothing else."
+    )
+    if not rewritten or len(rewritten) > 300:
+        return question
+    return rewritten
+
+
+def verify_citations(hits, answer):
+    evidence = "\n".join(
+        f"[{n}] {h['chunk']['text']}" for n, h in enumerate(hits, 1)
+    )
+    report = aux_complete(
+        "You are a careful fact-checker.\n\n"
+        f"EVIDENCE:\n{evidence}\n\n"
+        f"ANSWER:\n{answer}\n\n"
+        "Go claim by claim. For each factual claim in the ANSWER (names, "
+        "dates, numbers, titles, events — ignore tone and opinions), quote "
+        "the evidence passage that states it, or write NO MATCH if none "
+        "does. A claim counts as supported if any single passage states it, "
+        "even in different words.\n"
+        "Then on the FINAL line write exactly:\n"
+        "VERDICT: SUPPORTED\n"
+        "or\n"
+        "VERDICT: UNSUPPORTED - <quote each NO MATCH claim's text, "
+        "comma-separated; never refer to claims by number>",
+        max_tokens=500,
+    )
+    if not report:
+        return None
+    for line in reversed(report.splitlines()):
+        stripped = line.strip()
+        if stripped.upper().startswith("VERDICT:"):
+            verdict = stripped[8:].strip()
+            return verdict.upper() if verdict.upper() == "SUPPORTED" else verdict
+    if "NO MATCH" in report:
+        return "UNSUPPORTED - checker flagged claims without evidence backing"
+    if "SUPPORTED" in report.upper():
+        return "SUPPORTED"
+    print(f"unparseable fact-check report: {report[:300]}", flush=True)
+    return None
+
+
 PROVIDERS = [("Groq", "groq", k) for k in load_api_keys()]
 if CEREBRAS_API_KEY:
     PROVIDERS.append(("Cerebras", "cerebras", CEREBRAS_API_KEY))
@@ -109,8 +181,10 @@ for col, (label, question) in zip(st.columns(3) + st.columns(3), SUGGESTIONS):
     if col.button(label, use_container_width=True):
         prompt = question
 
-def show_evidence(hits):
+def show_evidence(hits, search_query=None):
     with st.expander("📚 Evidence"):
+        if search_query:
+            st.caption(f"Searched: {search_query}")
         for n, hit in enumerate(hits, 1):
             chunk = hit["chunk"]
             st.markdown(
@@ -120,11 +194,21 @@ def show_evidence(hits):
             )
 
 
+def show_verdict(verdict):
+    if not verdict:
+        return
+    if verdict.startswith("SUPPORTED"):
+        st.caption("✅ Fact-check: every claim is backed by the cited evidence.")
+    else:
+        st.caption(f"⚠️ Fact-check: {verdict[:200]}")
+
+
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message.get("evidence"):
-            show_evidence(message["evidence"])
+            show_verdict(message.get("verdict"))
+            show_evidence(message["evidence"], message.get("query"))
 
 typed = st.chat_input("Ask about Allu Arjun...")
 if typed:
@@ -137,9 +221,13 @@ if prompt:
     with st.chat_message("assistant"):
         try:
             hits = []
+            search_query = prompt
             if evidence_mode:
                 with st.spinner("Checking the evidence..."):
-                    hits = get_retriever().search(prompt)
+                    search_query = rewrite_query(
+                        st.session_state.messages[:-1], prompt
+                    )
+                    hits = get_retriever().search(search_query)
                 system = build_evidence_prompt(hits)
             else:
                 system = build_system_prompt()
@@ -184,8 +272,18 @@ if prompt:
             else:
                 if answered_by != "Groq":
                     st.caption(f"⚡ Answered via {answered_by} fallback.")
+                verdict = None
                 if hits:
-                    show_evidence(hits)
+                    with st.spinner("Fact-checking against the evidence..."):
+                        verdict = verify_citations(hits, reply)
+                    show_verdict(verdict)
+                    show_evidence(hits, search_query)
                 st.session_state.messages.append(
-                    {"role": "assistant", "content": reply, "evidence": hits}
+                    {
+                        "role": "assistant",
+                        "content": reply,
+                        "evidence": hits,
+                        "query": search_query,
+                        "verdict": verdict,
+                    }
                 )
