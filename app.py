@@ -5,7 +5,8 @@ import streamlit as st
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types as genai_types
-from groq import AuthenticationError, Groq, RateLimitError
+from groq import Groq
+from openai import OpenAI
 
 from prompts.system_prompt import build_evidence_prompt, build_system_prompt
 from rag.retriever import MIN_SCORE, Retriever
@@ -14,7 +15,10 @@ load_dotenv()
 
 MODEL = "llama-3.3-70b-versatile"
 GEMINI_MODEL = "gemini-flash-latest"
+CEREBRAS_MODEL = "llama-3.3-70b"
+CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+CEREBRAS_API_KEY = os.getenv("CEREBRAS_API_KEY", "").strip()
 
 build_system_prompt = st.cache_data(build_system_prompt)
 get_retriever = st.cache_resource(Retriever)
@@ -72,16 +76,33 @@ def stream_gemini(system, history):
         yield chunk.text or ""
 
 
-API_KEYS = load_api_keys()
-if not API_KEYS:
+def stream_provider(kind, key, system, messages, history):
+    if kind == "gemini":
+        yield from stream_gemini(system, history)
+        return
+    if kind == "groq":
+        client, model = Groq(api_key=key), MODEL
+    else:
+        client, model = OpenAI(api_key=key, base_url=CEREBRAS_BASE_URL), CEREBRAS_MODEL
+    for chunk in client.chat.completions.create(model=model, messages=messages, stream=True):
+        yield chunk.choices[0].delta.content or ""
+
+
+PROVIDERS = [("Groq", "groq", k) for k in load_api_keys()]
+if CEREBRAS_API_KEY:
+    PROVIDERS.append(("Cerebras", "cerebras", CEREBRAS_API_KEY))
+if GEMINI_API_KEY:
+    PROVIDERS.append(("Gemini", "gemini", GEMINI_API_KEY))
+
+if not PROVIDERS:
     st.error(
-        "GROQ_API_KEY is missing, machaa! Copy `.env.example` to `.env`, "
-        "add your Groq API key, and restart the app."
+        "No API keys found, machaa! Copy `.env.example` to `.env` and add at "
+        "least a GROQ_API_KEY (CEREBRAS_API_KEY and GEMINI_API_KEY also work)."
     )
     st.stop()
 
-if "key_index" not in st.session_state:
-    st.session_state.key_index = 0
+if "provider_index" not in st.session_state:
+    st.session_state.provider_index = 0
 
 prompt = None
 for col, (label, question) in zip(st.columns(3) + st.columns(3), SUGGESTIONS):
@@ -131,54 +152,42 @@ if prompt:
             messages = [{"role": "system", "content": system}] + history
 
             reply = None
-            last_key_error = None
-            for offset in range(len(API_KEYS)):
-                idx = (st.session_state.key_index + offset) % len(API_KEYS)
-                client = Groq(api_key=API_KEYS[idx])
+            answered_by = None
+            errors = []
+            start = st.session_state.provider_index % len(PROVIDERS)
+            for offset in range(len(PROVIDERS)):
+                idx = (start + offset) % len(PROVIDERS)
+                label, kind, key = PROVIDERS[idx]
                 try:
-                    stream = client.chat.completions.create(
-                        model=MODEL, messages=messages, stream=True
-                    )
                     reply = st.write_stream(
-                        chunk.choices[0].delta.content or "" for chunk in stream
+                        stream_provider(kind, key, system, messages, history)
                     )
-                    st.session_state.key_index = idx
+                    st.session_state.provider_index = idx
+                    answered_by = label
                     break
-                except (RateLimitError, AuthenticationError) as e:
-                    last_key_error = e
-                    continue
-
-            if reply is None and GEMINI_API_KEY:
-                try:
-                    reply = st.write_stream(stream_gemini(system, history))
-                    st.caption("⚡ Groq quota was tapped out — answered via Gemini.")
-                except Exception:
+                except Exception as exc:
+                    errors.append((label, exc))
                     traceback.print_exc()
-            if reply is None:
-                raise last_key_error
-        except RateLimitError:
-            st.session_state.messages.pop()
-            st.warning(
-                "Every configured Groq key (and Gemini, if set up) is "
-                "tapped out right now, machaa — they're all fine, just "
-                "tapped out! Wait a few minutes and ask again."
-            )
-        except AuthenticationError:
-            st.session_state.messages.pop()
-            st.error(
-                "Groq rejected every configured API key. Check the "
-                "GROQ_API_KEY / GROQ_API_KEYS value in your .env file and "
-                "restart the app."
-            )
         except Exception:
+            traceback.print_exc()
             st.session_state.messages.pop()
-            st.error(
-                "Couldn't reach the AI provider, machaa. Check your "
-                "internet connection and try again!"
-            )
+            st.error("Something broke on our side, machaa. Try again!")
         else:
-            if hits:
-                show_evidence(hits)
-            st.session_state.messages.append(
-                {"role": "assistant", "content": reply, "evidence": hits}
-            )
+            if reply is None:
+                st.session_state.messages.pop()
+                detail = " · ".join(
+                    f"{label}: {type(exc).__name__}" for label, exc in errors
+                )
+                st.warning(
+                    "Every configured provider is tapped out or unreachable "
+                    f"right now, machaa ({detail}). Wait a few minutes and "
+                    "ask again!"
+                )
+            else:
+                if answered_by != "Groq":
+                    st.caption(f"⚡ Answered via {answered_by} fallback.")
+                if hits:
+                    show_evidence(hits)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": reply, "evidence": hits}
+                )
