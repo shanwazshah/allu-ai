@@ -1,29 +1,16 @@
-import json
 import os
-from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
 from groq import Groq
 
-from prompts.system_prompt import SYSTEM_PROMPT
+from prompts.system_prompt import build_system_prompt
 
 load_dotenv()
 
 MODEL = "llama-3.3-70b-versatile"
-FACTS_PATH = Path(__file__).parent / "data" / "facts.json"
 
-
-@st.cache_data
-def build_system_prompt():
-    facts = json.loads(FACTS_PATH.read_text(encoding="utf-8"))
-    lines = [
-        f"\n## Verified facts (as of {facts['as_of']} — prefer these over your own memory)"
-    ]
-    for category, items in facts["categories"].items():
-        lines.append(f"\n### {category}")
-        lines.extend(f"- {item}" for item in items)
-    return SYSTEM_PROMPT + "\n".join(lines)
+build_system_prompt = st.cache_data(build_system_prompt)
 
 SUGGESTIONS = [
     ("🎬 His best movies", "What are Allu Arjun's best movies of all time?"),

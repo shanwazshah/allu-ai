@@ -1,0 +1,1 @@
+{"timestamp": "2026-07-20T05:06:48+00:00", "git": "c54609e", "model": "llama-3.3-70b-versatile", "total": 31, "passed": 30, "by_category": {"factual": {"passed": 20, "total": 20}, "honesty": {"passed": 5, "total": 5}, "trap": {"passed": 3, "total": 3}, "boundary": {"passed": 2, "total": 3}}, "failed_ids": ["b02"]}
