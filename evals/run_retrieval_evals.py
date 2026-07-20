@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -10,11 +11,12 @@ from rag.retriever import Retriever
 CASES_PATH = ROOT / "evals" / "retrieval_cases.json"
 
 
-def evaluate(retriever, cases, hybrid):
+def evaluate(retriever, cases, hybrid, rerank):
     hits_at_k, reciprocal_ranks, abstain_ok, abstain_total = 0, [], 0, 0
     failures = []
+    started = time.perf_counter()
     for case in cases:
-        results = retriever.search(case["question"], hybrid=hybrid)
+        results = retriever.search(case["question"], hybrid=hybrid, rerank=rerank)
         got_ids = [r["chunk"]["id"] for r in results]
         if not case["relevant"]:
             abstain_total += 1
@@ -39,6 +41,7 @@ def evaluate(retriever, cases, hybrid):
         "recall@4": hits_at_k / answerable,
         "mrr": sum(reciprocal_ranks) / answerable,
         "abstention": f"{abstain_ok}/{abstain_total}",
+        "ms_per_query": (time.perf_counter() - started) * 1000 / len(cases),
         "failures": failures,
     }
 
@@ -47,10 +50,15 @@ def main():
     cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
     retriever = Retriever()
     print(f"{len(cases)} cases ({sum(1 for c in cases if not c['relevant'])} off-domain)\n")
-    for label, hybrid in [("dense-only", False), ("hybrid (dense+BM25)", True)]:
-        m = evaluate(retriever, cases, hybrid)
+    configs = [
+        ("dense-only", False, False),
+        ("hybrid (dense+BM25)", True, False),
+        ("hybrid + rerank", True, True),
+    ]
+    for label, hybrid, rerank in configs:
+        m = evaluate(retriever, cases, hybrid, rerank)
         print(f"{label:22} recall@4 {m['recall@4']:.2%}   MRR {m['mrr']:.3f}   "
-              f"abstention {m['abstention']}")
+              f"abstention {m['abstention']}   {m['ms_per_query']:.0f} ms/query")
         for question, why in m["failures"]:
             print(f"    MISS: {question[:55]} -> {why}")
     print()

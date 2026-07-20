@@ -6,12 +6,13 @@ from pathlib import Path
 import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import CrossEncoder, SentenceTransformer
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS_PATH = ROOT / "data" / "corpus.json"
 CACHE_DIR = ROOT / "data" / ".cache"
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 MIN_DENSE_SCORE = 0.20
 CANDIDATES = 10
 RRF_K = 60
@@ -31,6 +32,7 @@ class Retriever:
         self.index = faiss.IndexFlatIP(self.embeddings.shape[1])
         self.index.add(self.embeddings)
         self.bm25 = BM25Okapi([_tokenize(t) for t in texts])
+        self.reranker = CrossEncoder(RERANK_MODEL)
 
     def _load_embeddings(self, raw, texts):
         CACHE_DIR.mkdir(exist_ok=True)
@@ -42,7 +44,7 @@ class Retriever:
         np.save(cache, embeddings)
         return embeddings
 
-    def search(self, query, k=4, hybrid=True):
+    def search(self, query, k=4, hybrid=True, rerank=True):
         query_vec = self.model.encode([query], normalize_embeddings=True)
         n = min(CANDIDATES, len(self.chunks))
         dense_scores, dense_ids = self.index.search(query_vec, n)
@@ -59,12 +61,20 @@ class Retriever:
                 if bm25_scores[i] > 0:
                     fused[int(i)] = fused.get(int(i), 0.0) + 1.0 / (RRF_K + rank + 1)
 
-        top = sorted(fused, key=fused.get, reverse=True)[:k]
+        candidates = sorted(fused, key=fused.get, reverse=True)
+        if rerank:
+            ce_scores = self.reranker.predict(
+                [(query, self.chunks[i]["text"]) for i in candidates]
+            )
+            order = sorted(zip(candidates, ce_scores), key=lambda p: -p[1])[:k]
+        else:
+            order = [(i, None) for i in candidates[:k]]
         return [
             {
                 "chunk": self.chunks[i],
                 "score": float(self.embeddings[i] @ query_vec[0]),
                 "rrf": fused[i],
+                "ce": None if ce is None else float(ce),
             }
-            for i in top
+            for i, ce in order
         ]
