@@ -1,33 +1,18 @@
-import os
 import traceback
 
 import streamlit as st
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types as genai_types
 from groq import Groq
-from openai import OpenAI
-
-from prompts.system_prompt import build_evidence_prompt, build_system_prompt
-from rag.retriever import Retriever
 
 load_dotenv()
 
-MODEL = "llama-3.3-70b-versatile"
-AUX_MODEL = "llama-3.1-8b-instant"
-GEMINI_MODEL = "gemini-flash-latest"
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-
-OPENAI_COMPAT = {
-    "openrouter": (
-        "https://openrouter.ai/api/v1",
-        os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
-    ),
-    "mistral": ("https://api.mistral.ai/v1", "mistral-small-latest"),
-}
+from prompts.system_prompt import build_evidence_prompt, build_system_prompt
+from providers import AUX_MODEL, ProviderRouter, build_providers, stream_provider
+from rag.retriever import Retriever
 
 build_system_prompt = st.cache_data(build_system_prompt)
 get_retriever = st.cache_resource(Retriever)
+get_router = st.cache_resource(lambda: ProviderRouter(build_providers()))
 
 SUGGESTIONS = [
     ("🎬 His best movies", "What are Allu Arjun's best movies of all time?"),
@@ -54,51 +39,20 @@ with st.sidebar:
     if st.button("Clear chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
+    st.subheader("Providers")
+    for label, state, seconds, why in get_router().status():
+        if state == "ready":
+            st.caption(f"✅ {label}")
+        elif state == "cooling":
+            st.caption(f"🧊 {label} · {seconds // 60}m{seconds % 60:02d}s ({why})")
+        else:
+            st.caption(f"⛔ {label} ({why})")
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-def load_api_keys():
-    keys = [k.strip() for k in os.getenv("GROQ_API_KEYS", "").split(",") if k.strip()]
-    single = os.getenv("GROQ_API_KEY", "").strip()
-    if single and single not in keys:
-        keys.append(single)
-    return keys
-
-def stream_gemini(system, history):
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    contents = [
-        genai_types.Content(
-            role="model" if m["role"] == "assistant" else "user",
-            parts=[genai_types.Part(text=m["content"])],
-        )
-        for m in history
-    ]
-    for chunk in client.models.generate_content_stream(
-        model=GEMINI_MODEL,
-        contents=contents,
-        config=genai_types.GenerateContentConfig(system_instruction=system),
-    ):
-        yield chunk.text or ""
-
-
-def stream_provider(kind, key, system, messages, history):
-    if kind == "gemini":
-        yield from stream_gemini(system, history)
-        return
-    if kind == "groq":
-        client, model = Groq(api_key=key), MODEL
-    elif kind == "groq-8b":
-        client, model = Groq(api_key=key), AUX_MODEL
-    else:
-        base_url, model = OPENAI_COMPAT[kind]
-        client = OpenAI(api_key=key, base_url=base_url)
-    for chunk in client.chat.completions.create(model=model, messages=messages, stream=True):
-        yield chunk.choices[0].delta.content or ""
-
-
 def aux_complete(prompt_text, max_tokens=200):
-    for label, kind, key in PROVIDERS:
+    for label, kind, key in get_router().providers:
         if kind != "groq":
             continue
         try:
@@ -168,24 +122,12 @@ def verify_citations(hits, answer):
     return None
 
 
-PROVIDERS = [("Groq", "groq", k) for k in load_api_keys()]
-if os.getenv("OPENROUTER_API_KEY", "").strip():
-    PROVIDERS.append(("OpenRouter", "openrouter", os.getenv("OPENROUTER_API_KEY").strip()))
-if os.getenv("MISTRAL_API_KEY", "").strip():
-    PROVIDERS.append(("Mistral", "mistral", os.getenv("MISTRAL_API_KEY").strip()))
-if GEMINI_API_KEY:
-    PROVIDERS.append(("Gemini", "gemini", GEMINI_API_KEY))
-PROVIDERS.extend(("Groq 8B", "groq-8b", k) for k in load_api_keys())
-
-if not PROVIDERS:
+if not get_router().providers:
     st.error(
         "No API keys found, machaa! Copy `.env.example` to `.env` and add at "
-        "least a GROQ_API_KEY (CEREBRAS_API_KEY and GEMINI_API_KEY also work)."
+        "least a GROQ_API_KEY (OpenRouter, Mistral, and Gemini keys also work)."
     )
     st.stop()
-
-if "provider_index" not in st.session_state:
-    st.session_state.provider_index = 0
 
 prompt = None
 for col, (label, question) in zip(st.columns(3) + st.columns(3), SUGGESTIONS):
@@ -250,21 +192,26 @@ if prompt:
 
             reply = None
             answered_by = None
-            errors = []
-            start = st.session_state.provider_index % len(PROVIDERS)
-            for offset in range(len(PROVIDERS)):
-                idx = (start + offset) % len(PROVIDERS)
-                label, kind, key = PROVIDERS[idx]
-                try:
-                    reply = st.write_stream(
-                        stream_provider(kind, key, system, messages, history)
-                    )
-                    st.session_state.provider_index = idx
-                    answered_by = label
+            router = get_router()
+            for label, kind, key in router.available():
+                for attempt in (1, 2):
+                    placeholder = st.empty()
+                    try:
+                        with placeholder.container():
+                            reply = st.write_stream(
+                                stream_provider(kind, key, system, messages, history)
+                            )
+                        router.report_success(label)
+                        answered_by = label
+                        break
+                    except Exception as exc:
+                        placeholder.empty()
+                        traceback.print_exc()
+                        error_kind = router.report_failure(label, exc)
+                        if error_kind != "overload" or attempt == 2:
+                            break
+                if reply is not None:
                     break
-                except Exception as exc:
-                    errors.append((label, exc))
-                    traceback.print_exc()
         except Exception:
             traceback.print_exc()
             st.session_state.messages.pop()
@@ -273,15 +220,17 @@ if prompt:
             if reply is None:
                 st.session_state.messages.pop()
                 detail = " · ".join(
-                    f"{label}: {type(exc).__name__}" for label, exc in errors
-                )
+                    f"{label}: {why or state}"
+                    for label, state, _, why in get_router().status()
+                    if state != "ready"
+                ) or "no provider reachable"
                 st.warning(
                     "Every configured provider is tapped out or unreachable "
                     f"right now, machaa ({detail}). Wait a few minutes and "
                     "ask again!"
                 )
             else:
-                if answered_by != "Groq":
+                if answered_by != get_router().providers[0][0]:
                     st.caption(f"⚡ Answered via {answered_by} fallback.")
                 verdict = None
                 if hits:
