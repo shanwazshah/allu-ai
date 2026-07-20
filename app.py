@@ -16,10 +16,15 @@ load_dotenv()
 MODEL = "llama-3.3-70b-versatile"
 AUX_MODEL = "llama-3.1-8b-instant"
 GEMINI_MODEL = "gemini-flash-latest"
-CEREBRAS_MODEL = "gpt-oss-120b"
-CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-CEREBRAS_API_KEY = os.getenv("CEREBRAS_API_KEY", "").strip()
+
+OPENAI_COMPAT = {
+    "openrouter": (
+        "https://openrouter.ai/api/v1",
+        os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+    ),
+    "mistral": ("https://api.mistral.ai/v1", "mistral-small-latest"),
+}
 
 build_system_prompt = st.cache_data(build_system_prompt)
 get_retriever = st.cache_resource(Retriever)
@@ -86,7 +91,8 @@ def stream_provider(kind, key, system, messages, history):
     elif kind == "groq-8b":
         client, model = Groq(api_key=key), AUX_MODEL
     else:
-        client, model = OpenAI(api_key=key, base_url=CEREBRAS_BASE_URL), CEREBRAS_MODEL
+        base_url, model = OPENAI_COMPAT[kind]
+        client = OpenAI(api_key=key, base_url=base_url)
     for chunk in client.chat.completions.create(model=model, messages=messages, stream=True):
         yield chunk.choices[0].delta.content or ""
 
@@ -163,8 +169,10 @@ def verify_citations(hits, answer):
 
 
 PROVIDERS = [("Groq", "groq", k) for k in load_api_keys()]
-if CEREBRAS_API_KEY:
-    PROVIDERS.append(("Cerebras", "cerebras", CEREBRAS_API_KEY))
+if os.getenv("OPENROUTER_API_KEY", "").strip():
+    PROVIDERS.append(("OpenRouter", "openrouter", os.getenv("OPENROUTER_API_KEY").strip()))
+if os.getenv("MISTRAL_API_KEY", "").strip():
+    PROVIDERS.append(("Mistral", "mistral", os.getenv("MISTRAL_API_KEY").strip()))
 if GEMINI_API_KEY:
     PROVIDERS.append(("Gemini", "gemini", GEMINI_API_KEY))
 PROVIDERS.extend(("Groq 8B", "groq-8b", k) for k in load_api_keys())

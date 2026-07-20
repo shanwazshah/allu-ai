@@ -29,14 +29,12 @@ def groq(model):
     return r.choices[0].message.content or ""
 
 
-def cerebras():
+def openai_compat(env_key, base_url, model):
     from openai import OpenAI
 
-    client = OpenAI(
-        api_key=os.getenv("CEREBRAS_API_KEY"), base_url="https://api.cerebras.ai/v1"
-    )
+    client = OpenAI(api_key=os.getenv(env_key), base_url=base_url)
     r = client.chat.completions.create(
-        model="gpt-oss-120b", max_tokens=5,
+        model=model, max_tokens=5,
         messages=[{"role": "user", "content": "say ok"}],
     )
     return r.choices[0].message.content or ""
@@ -52,7 +50,12 @@ def gemini():
 
 ping("Groq llama-3.3-70b", lambda: groq("llama-3.3-70b-versatile"))
 ping("Groq llama-3.1-8b", lambda: groq("llama-3.1-8b-instant"))
-if os.getenv("CEREBRAS_API_KEY"):
-    ping("Cerebras gpt-oss-120b", cerebras)
+if os.getenv("OPENROUTER_API_KEY"):
+    ping("OpenRouter", lambda: openai_compat(
+        "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1",
+        os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")))
+if os.getenv("MISTRAL_API_KEY"):
+    ping("Mistral small", lambda: openai_compat(
+        "MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"))
 if os.getenv("GEMINI_API_KEY"):
     ping("Gemini flash-latest", gemini)
