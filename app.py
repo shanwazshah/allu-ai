@@ -1,4 +1,5 @@
 import os
+import traceback
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -53,6 +54,23 @@ def load_api_keys():
     if single and single not in keys:
         keys.append(single)
     return keys
+
+def stream_gemini(system, history):
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    contents = [
+        genai_types.Content(
+            role="model" if m["role"] == "assistant" else "user",
+            parts=[genai_types.Part(text=m["content"])],
+        )
+        for m in history
+    ]
+    for chunk in client.models.generate_content_stream(
+        model=GEMINI_MODEL,
+        contents=contents,
+        config=genai_types.GenerateContentConfig(system_instruction=system),
+    ):
+        yield chunk.text or ""
+
 
 API_KEYS = load_api_keys()
 if not API_KEYS:
@@ -131,23 +149,11 @@ if prompt:
                     continue
 
             if reply is None and GEMINI_API_KEY:
-                st.info("Groq is tapped out — falling back to Gemini...")
-                gemini_contents = [
-                    genai_types.Content(
-                        role="model" if m["role"] == "assistant" else "user",
-                        parts=[genai_types.Part(text=m["content"])],
-                    )
-                    for m in history
-                ]
-                gem_stream = genai.Client(
-                    api_key=GEMINI_API_KEY
-                ).models.generate_content_stream(
-                    model=GEMINI_MODEL,
-                    contents=gemini_contents,
-                    config=genai_types.GenerateContentConfig(system_instruction=system),
-                )
-                reply = st.write_stream(chunk.text or "" for chunk in gem_stream)
-
+                try:
+                    reply = st.write_stream(stream_gemini(system, history))
+                    st.caption("⚡ Groq quota was tapped out — answered via Gemini.")
+                except Exception:
+                    traceback.print_exc()
             if reply is None:
                 raise last_key_error
         except RateLimitError:
