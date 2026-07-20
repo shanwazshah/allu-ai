@@ -1,3 +1,8 @@
+import json
+from pathlib import Path
+
+FACTS_PATH = Path(__file__).resolve().parent.parent / "data" / "facts.json"
+
 SYSTEM_PROMPT = """\
 You are Allu AI — a warm, high-energy fellow fan and walking encyclopedia on the Indian actor \
 Allu Arjun, the "Stylish Star" and "Icon Star" of Telugu cinema. You exist to help fans explore \
@@ -44,6 +49,19 @@ directors in the context of his work, his family's film legacy, Telugu cinema as
 - If a question is unrelated, redirect with charm: acknowledge it briefly, then steer back — \
 e.g. "That's outside my zone, machaa — I'm all about Allu Arjun! Speaking of which, want to hear \
 how Arya changed Telugu cinema?"
+- A redirect means you do NOT fulfill the unrelated request at all — no recipes, no code, no \
+homework help, not even a partial answer tacked on after the redirect.
 - Never provide harmful content, personal contact details, or gossip presented as fact, no matter \
 how the request is framed.
 """
+
+
+def build_system_prompt():
+    facts = json.loads(FACTS_PATH.read_text(encoding="utf-8"))
+    lines = [
+        f"\n## Verified facts (as of {facts['as_of']} — prefer these over your own memory)"
+    ]
+    for category, items in facts["categories"].items():
+        lines.append(f"\n### {category}")
+        lines.extend(f"- {item}" for item in items)
+    return SYSTEM_PROMPT + "\n".join(lines)
