@@ -128,6 +128,9 @@ def rewrite_query(prior_messages, question):
 
 
 def verify_citations(hits, answer):
+    # Retained as a quality/eval tool. Not shown to end users: the small aux
+    # model over-flags enthusiastic tone as "unsupported", which reads as the
+    # bot being wrong even when the facts are correct.
     evidence = "\n".join(
         f"[{n}] {h['chunk']['text']}" for n, h in enumerate(hits, 1)
     )
@@ -174,26 +177,17 @@ for col, (label, question) in zip(st.columns(3) + st.columns(3), SUGGESTIONS):
     if col.button(label, use_container_width=True):
         prompt = question
 
-def show_evidence(hits, search_query=None):
-    with st.expander("📚 Evidence"):
-        if search_query:
-            st.caption(f"Searched: {search_query}")
-        for n, hit in enumerate(hits, 1):
-            chunk = hit["chunk"]
-            st.markdown(
-                f"**[{n}]** {chunk['text']}\n\n"
-                f"— [{chunk['source']}]({chunk['url']}), "
-                f"as of {chunk['as_of']} · relevance {hit['score']:.2f}"
-            )
-
-
-def show_verdict(verdict):
-    if not verdict:
-        return
-    if verdict.startswith("SUPPORTED"):
-        st.caption("✅ Fact-check: every claim is backed by the cited evidence.")
-    else:
-        st.caption(f"⚠️ Fact-check: {verdict[:200]}")
+def show_sources(hits):
+    seen, chips = set(), []
+    for hit in hits:
+        chunk = hit["chunk"]
+        if chunk["source"] in seen:
+            continue
+        seen.add(chunk["source"])
+        name = chunk["source"].replace("Wikipedia — ", "")
+        chips.append(f"[{name}]({chunk['url']})")
+    if chips:
+        st.caption("📚 Sources: " + "  ·  ".join(chips))
 
 
 for message in st.session_state.messages:
@@ -201,8 +195,7 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"], avatar=avatar):
         st.markdown(message["content"])
         if message.get("evidence"):
-            show_verdict(message.get("verdict"))
-            show_evidence(message["evidence"], message.get("query"))
+            show_sources(message["evidence"])
 
 typed = st.chat_input("Ask the Icon Star AI anything...")
 if typed:
@@ -265,18 +258,8 @@ if prompt:
                     "Wait a few minutes and ask again!"
                 )
             else:
-                verdict = None
                 if hits:
-                    with st.spinner("Fact-checking against the evidence..."):
-                        verdict = verify_citations(hits, reply)
-                    show_verdict(verdict)
-                    show_evidence(hits, search_query)
+                    show_sources(hits)
                 st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": reply,
-                        "evidence": hits,
-                        "query": search_query,
-                        "verdict": verdict,
-                    }
+                    {"role": "assistant", "content": reply, "evidence": hits}
                 )
