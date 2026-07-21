@@ -60,14 +60,12 @@ st.markdown(
     .brand {text-align:center; padding:18px 10px 20px; margin:0 0 14px;
       border:1px solid rgba(255,106,0,.20); border-radius:20px;
       background:radial-gradient(130% 90% at 50% 0%, rgba(255,106,0,.12), rgba(255,106,0,0) 72%);}
-    .brand-mark {width:132px; height:auto; display:block; margin:0 auto 12px;
-      animation:brandGlow 3.6s ease-in-out infinite;}
-    .brand-mark path {fill:none; stroke:#F6EEE6; stroke-width:4; stroke-linecap:round; stroke-linejoin:round;}
-    .brand-mark .star {stroke:#FFB627;}
-    @keyframes brandGlow {0%,100%{filter:drop-shadow(0 0 7px rgba(255,150,50,.18));}
-      50%{filter:drop-shadow(0 0 16px rgba(255,150,50,.42));}}
-    @media (prefers-reduced-motion:reduce){.brand-mark{animation:none;}}
-    .brand-name {font-family:'Anton',Impact,sans-serif; letter-spacing:.32em; font-size:1.1rem;
+    .brand-aa {font-family:'Anton',Impact,sans-serif; font-size:4.8rem; line-height:.88;
+      letter-spacing:.06em; margin:0 0 8px; padding-left:.06em;
+      background:linear-gradient(135deg,#FF2D0E 0%,#FF6A00 50%,#FFC03A 100%);
+      -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+      filter:drop-shadow(0 4px 22px rgba(255,61,14,.42));}
+    .brand-name {font-family:'Anton',Impact,sans-serif; letter-spacing:.32em; font-size:1.05rem;
       color:#F6EEE6; padding-left:.32em;}
     .brand-tag {margin-top:7px; font-size:.6rem; letter-spacing:.30em; text-transform:uppercase;
       color:#FF7A2E; font-weight:700;}
@@ -91,12 +89,7 @@ with st.sidebar:
     st.markdown(
         """
         <div class="brand">
-          <svg class="brand-mark" viewBox="0 0 190 112" xmlns="http://www.w3.org/2000/svg">
-            <path class="star" d="M55 10 L65.6 40.4 L97.8 41.1 L72.1 60.6 L81.5 91.4 L55 73 L28.6 91.4 L37.9 60.6 L12.2 41.1 L44.4 40.4 Z"/>
-            <path d="M151 12 L129 101"/>
-            <path d="M151 12 C173 44 176 80 167 101"/>
-            <path d="M135 72 L165 72"/>
-          </svg>
+          <div class="brand-aa">AA</div>
           <div class="brand-name">ALLU&nbsp;ARJUN</div>
           <div class="brand-tag">Icon Star Universe</div>
         </div>
