@@ -23,30 +23,68 @@ SUGGESTIONS = [
     ("💥 Best mass moments", "What are Allu Arjun's best mass moments on screen?"),
 ]
 
-st.set_page_config(page_title="Allu AI", page_icon="🔥", layout="centered")
+ASSISTANT_AVATAR = "🔥"
+USER_AVATAR = "🙋"
 
-st.title("Allu AI 🔥 — Everything About the Stylish Star")
-st.caption("Ask me anything about Allu Arjun — movies, awards, dance, mass moments!")
+st.set_page_config(
+    page_title="Allu AI — Icon Star Universe", page_icon="🔥", layout="centered"
+)
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;800&display=swap');
+    #MainMenu, footer, header[data-testid="stHeader"] {visibility:hidden; height:0;}
+    .stApp {background: radial-gradient(1100px 550px at 50% -8%, #2a0f08 0%, #08060A 58%);}
+    html, body, [class*="css"], .stMarkdown, textarea, input {font-family:'Inter',system-ui,sans-serif;}
+    .block-container {padding-top:2.2rem;}
+    .hero {text-align:center; padding:2px 0 12px;}
+    .hero-badge {display:inline-block; letter-spacing:.28em; font-size:.68rem; font-weight:700;
+      color:#FFB300; border:1px solid rgba(255,106,0,.35); background:rgba(255,106,0,.08);
+      padding:6px 16px; border-radius:999px; text-transform:uppercase; margin-bottom:16px;}
+    .hero-title {font-family:'Anton',Impact,sans-serif; font-size:clamp(3.4rem,12vw,6rem);
+      line-height:.86; margin:0; letter-spacing:.02em;
+      background:linear-gradient(135deg,#FF2D0E 0%,#FF6A00 48%,#FFC03A 100%);
+      -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+      filter:drop-shadow(0 6px 34px rgba(255,61,14,.45));}
+    .hero-sub {color:#CBB6A9; font-size:1.02rem; margin-top:12px; font-weight:500;}
+    .hero-sub b {color:#FF7A2E; font-weight:700;}
+    .stButton>button {background:#170D10; color:#F5E9DF; border:1px solid rgba(255,106,0,.28);
+      border-radius:999px; padding:.5rem 1.05rem; font-weight:600; font-size:.9rem; transition:all .16s ease;}
+    .stButton>button:hover {border-color:#FF6A00; color:#fff;
+      box-shadow:0 0 0 1px #FF6A00, 0 8px 26px rgba(255,61,14,.30); transform:translateY(-1px);}
+    [data-testid="stChatMessage"] {background:#120C0F; border:1px solid rgba(255,255,255,.05);
+      border-radius:16px; padding:.7rem 1rem; margin-bottom:.45rem;}
+    [data-testid="stChatInput"] textarea {font-size:1rem;}
+    [data-testid="stChatInput"] {border:1px solid rgba(255,106,0,.35)!important; border-radius:16px;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="hero">
+      <div class="hero-badge">🔥 The Icon Star Universe 🔥</div>
+      <div class="hero-title">ALLU&nbsp;AI</div>
+      <div class="hero-sub">Everything about the <b>Icon Star</b> — movies, awards, dance &amp; mass moments &nbsp;·&nbsp; <b>Thaggedhe Le</b></div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
-    st.header("About")
-    st.write("A fan-made AI project. Not affiliated with Allu Arjun.")
+    st.markdown("### 🔥 Allu AI")
+    st.write("Your fan portal to everything Allu Arjun — the Icon Star.")
     evidence_mode = st.toggle(
         "🔎 Evidence Mode",
         value=True,
         help="Answers only from verified, cited sources — honest abstention otherwise.",
     )
-    if st.button("Clear chat", use_container_width=True):
+    if st.button("🧹 Clear chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
-    st.subheader("Providers")
-    for label, state, seconds, why in get_router().status():
-        if state == "ready":
-            st.caption(f"✅ {label}")
-        elif state == "cooling":
-            st.caption(f"🧊 {label} · {seconds // 60}m{seconds % 60:02d}s ({why})")
-        else:
-            st.caption(f"⛔ {label} ({why})")
+    st.caption("A fan project. Not affiliated with Allu Arjun. 🙏")
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -126,8 +164,8 @@ def verify_citations(hits, answer):
 
 if not get_router().providers:
     st.error(
-        "No API keys found, machaa! Copy `.env.example` to `.env` and add at "
-        "least a GROQ_API_KEY (OpenRouter, Mistral, and Gemini keys also work)."
+        "No API keys found! Copy `.env.example` to `.env` and add at least a "
+        "GROQ_API_KEY (OpenRouter, Mistral, and Gemini keys also work)."
     )
     st.stop()
 
@@ -159,21 +197,22 @@ def show_verdict(verdict):
 
 
 for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
+    avatar = ASSISTANT_AVATAR if message["role"] == "assistant" else USER_AVATAR
+    with st.chat_message(message["role"], avatar=avatar):
         st.markdown(message["content"])
         if message.get("evidence"):
             show_verdict(message.get("verdict"))
             show_evidence(message["evidence"], message.get("query"))
 
-typed = st.chat_input("Ask about Allu Arjun...")
+typed = st.chat_input("Ask the Icon Star AI anything...")
 if typed:
     prompt = typed
 
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
+    with st.chat_message("user", avatar=USER_AVATAR):
         st.markdown(prompt)
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
         try:
             hits = []
             search_query = prompt
@@ -217,23 +256,15 @@ if prompt:
         except Exception:
             traceback.print_exc()
             st.session_state.messages.pop()
-            st.error("Something broke on our side, machaa. Try again!")
+            st.error("Something broke on our side. Try again, Allu Army!")
         else:
             if reply is None:
                 st.session_state.messages.pop()
-                detail = " · ".join(
-                    f"{label}: {why or state}"
-                    for label, state, _, why in get_router().status()
-                    if state != "ready"
-                ) or "no provider reachable"
                 st.warning(
-                    "Every configured provider is tapped out or unreachable "
-                    f"right now, machaa ({detail}). Wait a few minutes and "
-                    "ask again!"
+                    "All engines are busy right now, Allu Army. "
+                    "Wait a few minutes and ask again!"
                 )
             else:
-                if answered_by != get_router().providers[0][0]:
-                    st.caption(f"⚡ Answered via {answered_by} fallback.")
                 verdict = None
                 if hits:
                     with st.spinner("Fact-checking against the evidence..."):
