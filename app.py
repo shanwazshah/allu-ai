@@ -270,10 +270,20 @@ if prompt:
                     )
                     hits = get_retriever().search(search_query)
                 if needs_live_info(prompt, hits):
+                    print(f"[AGENT] recency/empty gate OPEN for: {prompt!r}", flush=True)
                     with st.spinner("Searching the web for the latest..."):
                         web_query = decide_web_query(prompt)
+                        print(f"[AGENT] tool decision -> {web_query!r}", flush=True)
                         if web_query:
-                            hits = web_search(web_query) + hits
+                            web_hits = web_search(web_query)
+                            print(
+                                f"[TOOL CALL] web_search({web_query!r}) "
+                                f"-> {len(web_hits)} live results",
+                                flush=True,
+                            )
+                            hits = web_hits + hits
+                else:
+                    print(f"[AGENT] local-only, no tool call for: {prompt!r}", flush=True)
                 system = build_evidence_prompt(hits)
             else:
                 system = build_system_prompt()
