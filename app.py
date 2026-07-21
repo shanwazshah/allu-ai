@@ -57,6 +57,20 @@ st.markdown(
       border-radius:16px; padding:.7rem 1rem; margin-bottom:.45rem;}
     [data-testid="stChatInput"] textarea {font-size:1rem;}
     [data-testid="stChatInput"] {border:1px solid rgba(255,106,0,.35)!important; border-radius:16px;}
+    .brand {text-align:center; padding:18px 10px 20px; margin:0 0 14px;
+      border:1px solid rgba(255,106,0,.20); border-radius:20px;
+      background:radial-gradient(130% 90% at 50% 0%, rgba(255,106,0,.12), rgba(255,106,0,0) 72%);}
+    .brand-mark {width:132px; height:auto; display:block; margin:0 auto 12px;
+      animation:brandGlow 3.6s ease-in-out infinite;}
+    .brand-mark path {fill:none; stroke:#F6EEE6; stroke-width:4; stroke-linecap:round; stroke-linejoin:round;}
+    .brand-mark .star {stroke:#FFB627;}
+    @keyframes brandGlow {0%,100%{filter:drop-shadow(0 0 7px rgba(255,150,50,.18));}
+      50%{filter:drop-shadow(0 0 16px rgba(255,150,50,.42));}}
+    @media (prefers-reduced-motion:reduce){.brand-mark{animation:none;}}
+    .brand-name {font-family:'Anton',Impact,sans-serif; letter-spacing:.32em; font-size:1.1rem;
+      color:#F6EEE6; padding-left:.32em;}
+    .brand-tag {margin-top:7px; font-size:.6rem; letter-spacing:.30em; text-transform:uppercase;
+      color:#FF7A2E; font-weight:700;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -74,8 +88,21 @@ st.markdown(
 )
 
 with st.sidebar:
-    st.markdown("### 🔥 Allu AI")
-    st.write("Your fan portal to everything Allu Arjun — the Icon Star.")
+    st.markdown(
+        """
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 190 112" xmlns="http://www.w3.org/2000/svg">
+            <path class="star" d="M55 10 L65.6 40.4 L97.8 41.1 L72.1 60.6 L81.5 91.4 L55 73 L28.6 91.4 L37.9 60.6 L12.2 41.1 L44.4 40.4 Z"/>
+            <path d="M151 12 L129 101"/>
+            <path d="M151 12 C173 44 176 80 167 101"/>
+            <path d="M135 72 L165 72"/>
+          </svg>
+          <div class="brand-name">ALLU&nbsp;ARJUN</div>
+          <div class="brand-tag">Icon Star Universe</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     evidence_mode = st.toggle(
         "🔎 Evidence Mode",
         value=True,
