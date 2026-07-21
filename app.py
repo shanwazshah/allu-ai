@@ -78,9 +78,11 @@ def rewrite_query(prior_messages, question):
         "Conversation so far:\n"
         f"{convo}\n\n"
         f"Latest question: {question}\n\n"
-        "Rewrite the latest question as ONE standalone search query about the "
-        "actor Allu Arjun, resolving pronouns and references from the "
-        "conversation. Reply with only the query, nothing else."
+        "Rewrite the latest question into ONE standalone search query, "
+        "resolving pronouns and references (e.g. 'his', 'that movie') using "
+        "the conversation. Do NOT add topics the question doesn't ask about. "
+        "If the question is already standalone, or is NOT about Allu Arjun, "
+        "return it unchanged. Reply with only the query, nothing else."
     )
     if not rewritten or len(rewritten) > 300:
         return question
