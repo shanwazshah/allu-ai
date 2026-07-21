@@ -4,7 +4,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from groq import Groq
 
-load_dotenv()
+load_dotenv()  # local .env; on Hugging Face Spaces, secrets are already env vars
 
 from prompts.system_prompt import build_evidence_prompt, build_system_prompt
 from providers import AUX_MODEL, ProviderRouter, build_providers, stream_provider
