@@ -9,7 +9,7 @@ from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
 ROOT = Path(__file__).resolve().parent.parent
-CORPUS_PATH = ROOT / "data" / "corpus_merged.json"
+CORPUS_PATH = ROOT / "data" / "corpus_prod.json"
 CACHE_DIR = ROOT / "data" / ".cache"
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
