@@ -82,7 +82,15 @@ def build_evidence_prompt(hits):
     ]
     if not blocks:
         blocks = ["(No relevant evidence was found for this question.)"]
-    return SYSTEM_PROMPT + EVIDENCE_RULES + "\n\n".join(blocks)
+    live = any(h["chunk"].get("as_of") == "live" for h in hits)
+    note = (
+        "\nNote: passages marked 'as of live' are fresh web-search results. You "
+        "MAY present them as the latest available news, citing them — no need to "
+        "add a knowledge-cutoff disclaimer when live evidence is present.\n"
+        if live
+        else ""
+    )
+    return SYSTEM_PROMPT + EVIDENCE_RULES + note + "\n\n".join(blocks)
 
 
 def build_system_prompt():

@@ -9,6 +9,12 @@ load_dotenv()
 from prompts.system_prompt import build_evidence_prompt, build_system_prompt
 from providers import AUX_MODEL, ProviderRouter, build_providers, stream_provider
 from rag.retriever import Retriever
+from websearch import web_search
+
+RECENCY_SIGNALS = (
+    "latest", "recent", "news", "today", "current", "currently", "upcoming",
+    "this year", "nowadays", "these days", "now", "2025", "2026", "2027",
+)
 
 build_system_prompt = st.cache_data(build_system_prompt)
 get_retriever = st.cache_resource(Retriever)
@@ -147,6 +153,33 @@ def rewrite_query(prior_messages, question):
     return rewritten
 
 
+def needs_live_info(question, hits):
+    """Fast gate — only engage the web agent when it's plausibly needed."""
+    if any(sig in question.lower() for sig in RECENCY_SIGNALS):
+        return True
+    return not hits
+
+
+def decide_web_query(question):
+    """Agent step: the model chooses whether to reach for the web tool."""
+    reply = aux_complete(
+        "A fan asked an assistant about the Indian actor Allu Arjun:\n"
+        f'"{question}"\n\n'
+        "If answering well needs CURRENT or RECENT real-world information a 2024 "
+        "encyclopedia would lack (latest news, recent or upcoming films, recent "
+        "awards, current box office, this year's events), reply:\n"
+        "SEARCH: <short web query>\n"
+        "If it is a timeless fact, or not about Allu Arjun, reply exactly: NONE\n"
+        "Reply with only that one line."
+    )
+    if not reply:
+        return None
+    line = reply.strip().splitlines()[0].strip()
+    if line.upper().startswith("SEARCH:"):
+        return line.split(":", 1)[1].strip().strip('"') or question
+    return None
+
+
 def verify_citations(hits, answer):
     # Retained as a quality/eval tool. Not shown to end users: the small aux
     # model over-flags enthusiastic tone as "unsupported", which reads as the
@@ -205,7 +238,8 @@ def show_sources(hits):
             continue
         seen.add(chunk["source"])
         name = chunk["source"].replace("Wikipedia — ", "")
-        chips.append(f"[{name}]({chunk['url']})")
+        icon = "🌐 " if hit.get("web") else ""
+        chips.append(f"{icon}[{name}]({chunk['url']})")
     if chips:
         st.caption("📚 Sources: " + "  ·  ".join(chips))
 
@@ -235,6 +269,11 @@ if prompt:
                         st.session_state.messages[:-1], prompt
                     )
                     hits = get_retriever().search(search_query)
+                if needs_live_info(prompt, hits):
+                    with st.spinner("Searching the web for the latest..."):
+                        web_query = decide_web_query(prompt)
+                        if web_query:
+                            hits = web_search(web_query) + hits
                 system = build_evidence_prompt(hits)
             else:
                 system = build_system_prompt()
