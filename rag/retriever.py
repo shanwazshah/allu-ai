@@ -9,7 +9,7 @@ from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
 ROOT = Path(__file__).resolve().parent.parent
-CORPUS_PATH = ROOT / "data" / "corpus.json"
+CORPUS_PATH = ROOT / "data" / "corpus_merged.json"
 CACHE_DIR = ROOT / "data" / ".cache"
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
@@ -24,8 +24,8 @@ def _tokenize(text):
 
 
 class Retriever:
-    def __init__(self):
-        raw = CORPUS_PATH.read_text(encoding="utf-8")
+    def __init__(self, corpus_path=None):
+        raw = (corpus_path or CORPUS_PATH).read_text(encoding="utf-8")
         self.chunks = json.loads(raw)
         texts = [c["text"] for c in self.chunks]
         self.model = SentenceTransformer(EMBED_MODEL)
@@ -45,9 +45,9 @@ class Retriever:
         np.save(cache, embeddings)
         return embeddings
 
-    def search(self, query, k=4, hybrid=True, rerank=True):
+    def search(self, query, k=4, hybrid=True, rerank=True, candidates=CANDIDATES):
         query_vec = self.model.encode([query], normalize_embeddings=True)
-        n = min(CANDIDATES, len(self.chunks))
+        n = min(candidates, len(self.chunks))
         dense_scores, dense_ids = self.index.search(query_vec, n)
         dense_scores, dense_ids = dense_scores[0], dense_ids[0]
         if dense_scores[0] < MIN_DENSE_SCORE:
