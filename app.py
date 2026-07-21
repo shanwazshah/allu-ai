@@ -1,3 +1,4 @@
+import os
 import traceback
 
 import streamlit as st
@@ -35,6 +36,16 @@ USER_AVATAR = "🙋"
 st.set_page_config(
     page_title="Allu AI — Icon Star Universe", page_icon="🔥", layout="centered"
 )
+
+# Streamlit Community Cloud exposes secrets via st.secrets (not env vars); bridge
+# them into os.environ so providers.py / websearch.py find them via os.getenv.
+# No-op locally (falls back to .env) and on HF Spaces (secrets already env vars).
+# Must run after set_page_config — accessing st.secrets counts as a st command.
+try:
+    for _k, _v in st.secrets.items():
+        os.environ.setdefault(_k, str(_v))
+except Exception:
+    pass
 
 st.markdown(
     """
