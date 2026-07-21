@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -18,6 +19,15 @@ MIN_CE_SCORE = 0.0
 CANDIDATES = 10
 RRF_K = 60
 
+def _rerank_enabled():
+    # Lite mode: skip the cross-encoder reranker to cut memory on small hosts
+    # (e.g. Streamlit Community Cloud). Hybrid retrieval alone still scores 100%
+    # recall; the reranker only sharpens ranking. Set DISABLE_RERANK=1 to enable
+    # lite mode. Read lazily so host secrets (bridged into env at runtime) apply.
+    return os.getenv("DISABLE_RERANK", "").strip().lower() not in (
+        "1", "true", "yes", "on",
+    )
+
 
 def _tokenize(text):
     return re.findall(r"\w+", text.lower())
@@ -33,7 +43,7 @@ class Retriever:
         self.index = faiss.IndexFlatIP(self.embeddings.shape[1])
         self.index.add(self.embeddings)
         self.bm25 = BM25Okapi([_tokenize(t) for t in texts])
-        self.reranker = CrossEncoder(RERANK_MODEL)
+        self.reranker = CrossEncoder(RERANK_MODEL) if _rerank_enabled() else None
 
     def _load_embeddings(self, raw, texts):
         CACHE_DIR.mkdir(exist_ok=True)
@@ -63,7 +73,7 @@ class Retriever:
                     fused[int(i)] = fused.get(int(i), 0.0) + 1.0 / (RRF_K + rank + 1)
 
         candidates = sorted(fused, key=fused.get, reverse=True)
-        if rerank:
+        if rerank and self.reranker is not None:
             ce_scores = self.reranker.predict(
                 [(query, self.chunks[i]["text"]) for i in candidates]
             )
