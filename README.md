@@ -20,7 +20,10 @@ automated eval suite that **gates CI**.
 Demonstrated on a knowledge base about the Indian actor Allu Arjun — the
 pipeline itself is domain-agnostic.
 
-📐 **[Full architecture →](docs/ARCHITECTURE.md)**
+📘 **[Project documentation (PDF)](docs/AlluAI_Project_Documentation.pdf)** — overview,
+detail and deep dive &nbsp;·&nbsp; 📐 **[Architecture](docs/ARCHITECTURE.md)** &nbsp;·&nbsp;
+🎯 **[Threshold calibration](docs/CALIBRATION.md)** &nbsp;·&nbsp;
+📚 **[All docs](docs/)**
 
 ---
 
