@@ -1,0 +1,51 @@
+services:
+  api:
+    build: .
+    image: allu-ai:latest
+    container_name: allu-ai-api
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_API_KEYS=${GROQ_API_KEYS:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - TAVILY_API_KEY=${TAVILY_API_KEY:-}
+      - TRACE_DB=/data/traces.db
+    volumes:
+      - traces:/data
+      - models:/models
+    restart: unless-stopped
+
+  ui:
+    build: .
+    image: allu-ai:latest
+    container_name: allu-ai-ui
+    command: >
+      streamlit run app.py
+      --server.port=8501 --server.address=0.0.0.0 --server.headless=true
+    ports:
+      - "8501:8501"
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_API_KEYS=${GROQ_API_KEYS:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - TAVILY_API_KEY=${TAVILY_API_KEY:-}
+      - TRACE_DB=/data/traces.db
+      # The reranker roughly doubles memory; drop it on small hosts.
+      - DISABLE_RERANK=${DISABLE_RERANK:-}
+    volumes:
+      - traces:/data
+      - models:/models
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  traces:
+  models:

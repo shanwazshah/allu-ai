@@ -1,0 +1,62 @@
+name: Quality Gates
+
+# Blocks a merge when retrieval quality or safety regresses. Every job here is
+# offline (no API keys, no quota) so the gate is deterministic and free.
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  guardrails:
+    name: Red-team / guardrails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (no ML deps needed — guardrails are pure regex)
+        run: pip install --quiet python-dotenv
+      - name: Adversarial suite (must block 100%, 0 false positives)
+        run: python evals/run_redteam.py
+
+  unit:
+    name: Core unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet -r requirements.txt
+      - run: pip install --quiet pytest
+      - name: Pipeline unit tests (cache guard, tracing, guardrails)
+        run: pytest tests/ -q
+
+  retrieval:
+    name: Retrieval regression gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache HuggingFace models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('requirements.txt') }}
+      - run: pip install --quiet -r requirements.txt
+      - name: Retrieval eval — fails if recall@4 drops below threshold
+        run: python evals/gate_retrieval.py --min-recall 0.95 --min-abstention 1.0
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t allu-ai:ci .

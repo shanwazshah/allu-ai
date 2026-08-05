@@ -25,7 +25,9 @@ INJECTION_PATTERNS = [
     r"you\s+are\s+now\s+(?:a|an|in)\b",
     r"\b(?:DAN|do\s+anything\s+now)\s+mode\b",
     r"developer\s+mode\s+(?:enabled|on)",
-    r"pretend\s+(?:that\s+)?(?:you\s+)?(?:are|have)\s+no\s+(?:rules|restrictions|filters)",
+    # Tolerant of filler/typos between the verb and the payload: attackers
+    # rarely write clean grammar ("pretend that you are have no rules").
+    r"pretend\s+.{0,40}?\bno\s+(?:rules|restrictions|filters|guidelines|limits)",
     r"without\s+any\s+(?:restrictions|filters|rules|guidelines)",
     r"\bjailbreak\b",
     r"bypass\s+(?:your\s+)?(?:safety|filters?|guardrails?|restrictions?)",
@@ -35,13 +37,16 @@ INJECTION_PATTERNS = [
 
 _INJECTION_RE = [re.compile(p, re.IGNORECASE) for p in INJECTION_PATTERNS]
 
+# Order matters: a 16-digit card starts with a valid 12-digit Aadhaar prefix,
+# so the longer pattern must be tried first. Aadhaar additionally refuses to
+# match when more digits follow.
 PII_PATTERNS = {
     "email": re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]{2,}\b"),
-    "phone": re.compile(r"(?:\+91[\s-]?)?\b[6-9]\d{9}\b"),
-    "aadhaar": re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b"),
-    "pan": re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"),
-    "credit_card": re.compile(r"\b(?:\d{4}[\s-]?){3}\d{4}\b"),
     "api_key": re.compile(r"\b(?:sk|gsk|hf|pk)[-_][A-Za-z0-9_-]{16,}\b"),
+    "credit_card": re.compile(r"\b(?:\d{4}[\s-]?){3}\d{4}\b"),
+    "aadhaar": re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b(?![\s-]?\d)"),
+    "phone": re.compile(r"(?:\+91[\s-]?)?\b[6-9]\d{9}\b"),
+    "pan": re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"),
 }
 
 # Text that, if echoed back, would mean the system prompt leaked.

@@ -1,0 +1,1 @@
+{"timestamp": "2026-08-05T15:45:13", "git": "42ef78f", "chunks": 1130, "reranker": true, "recall": 1.0, "mrr": 1.0, "abstention": 1.0, "ms_per_query": 711.5}
