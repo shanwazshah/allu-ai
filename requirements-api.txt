@@ -1,0 +1,5 @@
+# API extras, on top of requirements.txt.
+#   pip install -r requirements.txt -r requirements-api.txt
+-r requirements.txt
+fastapi==0.115.6
+uvicorn[standard]==0.34.0

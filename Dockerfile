@@ -11,8 +11,9 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Dependencies first so code edits do not invalidate the (slow) torch layer.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The image serves both adapters, so it needs the API extras too.
+COPY requirements.txt requirements-api.txt ./
+RUN pip install --no-cache-dir -r requirements-api.txt
 
 # Bake the embedder and reranker into the image: without this every cold start
 # would download ~110MB before serving its first request.

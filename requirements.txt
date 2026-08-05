@@ -1,7 +1,9 @@
+# Base: core pipeline + Streamlit UI + evals.
+# The API extras live in requirements-api.txt so a UI-only deploy (e.g.
+# Streamlit Community Cloud, which is memory-constrained) does not install
+# FastAPI, uvicorn and their transitive dependencies for nothing.
 numpy<2
 streamlit==1.41.1
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
 groq==0.13.1
 python-dotenv==1.0.1
 faiss-cpu==1.9.0.post1

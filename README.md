@@ -62,8 +62,9 @@ API on `:8000`, UI on `:8501`. Or run locally:
 
 ```bash
 python -m venv .venv
-pip install -r requirements.txt
-cp .env.example .env      # add GROQ_API_KEY
+pip install -r requirements.txt        # UI + core + evals
+pip install -r requirements-api.txt    # adds FastAPI/uvicorn for the API
+cp .env.example .env                   # add GROQ_API_KEY
 
 uvicorn api.main:app --reload     # API
 streamlit run app.py              # UI
